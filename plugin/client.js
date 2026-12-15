@@ -44,40 +44,43 @@ window.__ModuleLoader__.load({
 
 		/**
 		 * 組出對宿主取資料的 URL。**不可改成寫死開頭斜線的字串**（會解析成 dsh-app://local/…）。
+		 * 也不要用 `__DSH_TRANSPORT__.streamBaseUrl`：desktop 版那是另一個 origin（127.0.0.1），
+		 * 直接打它不會經過 dsh-app://app 的轉送、帶不上登入 cookie；DSH 0.3.0 的路由預設要驗證，
+		 * 會全部 401。以頁面自己的 origin 解析，在 web 是同源，在 desktop 由協定處理器補 cookie。
 		 * @returns 絕對 URL
 		 */
 		function resolveEndpoint() {
-			const base = globalThis.__DSH_TRANSPORT__?.streamBaseUrl ?? document.baseURI;
+			const base = document.baseURI;
 			return new URL("local/session-chains", base).href;
 		}
 
 		/** 改名端點（面板上唯一會寫檔的動作：把「舊代號 → 新名稱」登錄進對照表）。 */
 		function resolveRenameEndpoint() {
-			const base = globalThis.__DSH_TRANSPORT__?.streamBaseUrl ?? document.baseURI;
+			const base = document.baseURI;
 			return new URL("local/session-chains.rename", base).href;
 		}
 
 		/** 歸鏈端點（把某**一場**對話手動指定到一條鏈；給沒用過交接指令的舊對話）。 */
 		function resolveAssignEndpoint() {
-			const base = globalThis.__DSH_TRANSPORT__?.streamBaseUrl ?? document.baseURI;
+			const base = document.baseURI;
 			return new URL("local/session-chains.assign", base).href;
 		}
 
 		/** 接續提示詞端點（AI 寫好的交接詞；「交接→新對話」讀它）。 */
 		function resolveNextPromptEndpoint() {
-			const base = globalThis.__DSH_TRANSPORT__?.streamBaseUrl ?? document.baseURI;
+			const base = document.baseURI;
 			return new URL("local/session-chains.next-prompt", base).href;
 		}
 
 		/** 選模型端點（把這一場的模型套到新對話；宿主直接呼叫 sessionController）。 */
 		function resolveSelectModelEndpoint() {
-			const base = globalThis.__DSH_TRANSPORT__?.streamBaseUrl ?? document.baseURI;
+			const base = document.baseURI;
 			return new URL("local/session-chains.select-model", base).href;
 		}
 
 		/** 標題回報端點（套用編號後回報，宿主記原標題備份／還原清單）。 */
 		function resolveTitlesEndpoint() {
-			const base = globalThis.__DSH_TRANSPORT__?.streamBaseUrl ?? document.baseURI;
+			const base = document.baseURI;
 			return new URL("local/session-chains.titles", base).href;
 		}
 
@@ -90,19 +93,19 @@ window.__ModuleLoader__.load({
 		 */
 		/** 置頂端點（`{chain, on}`）。 */
 		function resolvePinEndpoint() {
-			const base = globalThis.__DSH_TRANSPORT__?.streamBaseUrl ?? document.baseURI;
+			const base = document.baseURI;
 			return new URL("local/session-chains.pin", base).href;
 		}
 
 		/** 封存端點（`{chain, on}`）。 */
 		function resolveArchiveEndpoint() {
-			const base = globalThis.__DSH_TRANSPORT__?.streamBaseUrl ?? document.baseURI;
+			const base = document.baseURI;
 			return new URL("local/session-chains.archive", base).href;
 		}
 
 		/** 語音提示端點（`{text}`）——由宿主呼叫 `voice-say`，用使用者自己的克隆聲線。 */
 		function resolveVoiceEndpoint() {
-			const base = globalThis.__DSH_TRANSPORT__?.streamBaseUrl ?? document.baseURI;
+			const base = document.baseURI;
 			return new URL("local/session-chains.say", base).href;
 		}
 
@@ -490,12 +493,9 @@ window.__ModuleLoader__.load({
 		/** 拿不到數字時的佔位字元。 */
 		const HUD_DASH = "—";
 
-		/**
-		 * 組出用量路由的 URL（照內建 transport 規則；頁面 origin 不是 http）。
-		 * @returns 絕對 URL
-		 */
+		/** 組出用量路由的 URL（與其他端點一樣走頁面自己的 origin）。 */
 		function resolveUsageEndpoint() {
-			const base = globalThis.__DSH_TRANSPORT__?.streamBaseUrl ?? document.baseURI;
+			const base = document.baseURI;
 			return new URL("local/session-chains.usage", base).href;
 		}
 
@@ -1036,9 +1036,11 @@ window.__ModuleLoader__.load({
 		 *
 		 * 為什麼不直接 `left: 50%`：那是「視窗」的正中央。左邊有側欄（280px）、右邊可能有面板，
 		 * 對話欄並不是視窗的正中央 —— 上一版就是這樣被說「位置沒有貼齊」。
-		 * 這裡拿兩個**實際的**長方形來算：
-		 *   - `dock`：輸入框那一區（`[data-composer-dock]`）＝ 對話欄的寬度與左右位置；
-		 *   - `scroll`：訊息捲動區（`[class*="scrollBody"]`）＝ 對話框的最上面；
+		 * 這裡拿幾個**實際的**長方形來算：
+		 *   - `scroll`：訊息捲動區（`[data-conversation-scroll]`／`scrollBody`）＝ 對話欄的寬度、
+		 *     左右位置與最上面。DSH 0.3.0 起它是唯一可靠的那一個 —— `data-composer-dock`
+		 *     現在只是輸入框下面的統計列，不代表整個對話欄；
+		 *   - `dock`：`[data-composer-dock]`（或舊版的父節點）＝ 只有量不到 `scroll` 時才用來置中；
 		 *   - `block`：`position: fixed` 的**參照框**（見 `fixedBlockRect`）。
 		 *
 		 * 為什麼要多帶 `block`（2026-11-06 修）：DSH 0.2.2 起，docked composer 的
@@ -1052,19 +1054,24 @@ window.__ModuleLoader__.load({
 			const dock = input?.dock;
 			const scroll = input?.scroll;
 			const block = input?.block;
-			if (dock === null || dock === undefined) return null;
-			if (!Number.isFinite(dock.left) || !Number.isFinite(dock.width) || dock.width <= 0) return null;
-			const left = dock.left + dock.width / 2;
-			const top = (scroll !== null && scroll !== undefined && Number.isFinite(scroll.top) ? scroll.top : dock.top) + 8;
+			const dockValid = dock !== null && dock !== undefined && Number.isFinite(dock.left) && Number.isFinite(dock.width) && dock.width > 0;
+			const scrollValid = scroll !== null && scroll !== undefined && Number.isFinite(scroll.left) && Number.isFinite(scroll.width) && scroll.width > 0;
+			if (!dockValid && !scrollValid) return null;
+			const left = scrollValid ? scroll.left + scroll.width / 2 : dock.left + dock.width / 2;
+			const topBase = scroll !== null && scroll !== undefined && Number.isFinite(scroll.top)
+				? scroll.top
+				: dock !== null && dock !== undefined && Number.isFinite(dock.top) ? dock.top : Number.NaN;
+			const top = topBase + 8;
 			if (!Number.isFinite(left) || !Number.isFinite(top)) return null;
 			// 有參照框就換算：fixed 的 left／top 是「相對於參照框」，不是相對於視窗。
 			const originLeft = Number.isFinite(block?.left) ? block.left : 0;
 			const originTop = Number.isFinite(block?.top) ? block.top : 0;
+			const width = dockValid ? dock.width : scroll.width;
 			return {
 				left: Math.round(left - originLeft),
 				top: Math.round(top - originTop),
 				// 寬度跟輸入框一樣（再寬也不會超出），最小 240px 免得窄視窗擠成一團。
-				width: Math.max(240, Math.round(dock.width)),
+				width: Math.max(240, Math.round(width)),
 			};
 		}
 
@@ -1108,11 +1115,18 @@ window.__ModuleLoader__.load({
 		 * `perspective`、`filter`、`backdrop-filter`、`contain: paint|layout|strict|content`、
 		 * `container-type`，以及**`will-change` 指名這幾個屬性**（DSH 0.2.2 的
 		 * `.composerSeat` 就是這樣中的）。
+		 * 但前提是它真的產生一個 box：`display: contents|none` 不可能成為包含區塊。
 		 * @param {object} style - 計算後的樣式
 		 * @returns {boolean} 是否為 fixed 的參照框
 		 */
 		function establishesFixedBlock(style) {
 			if (style === null || style === undefined) return false;
+			// DSH 0.3.0 的插槽 anchor 是 `display: contents`，實測 computed style 帶著
+			// `backdrop-filter: blur(10px)`；它沒有 box、不可能成為 fixed 的包含區塊，
+			// 但字面上會通過下面的檢查。接著 getBoundingClientRect() 全是 0，座標換算
+			// 就當原點在 0,0，提醒被放到畫面右下角。先排除。
+			const display = styleValue(style, "display").trim();
+			if (display === "contents" || display === "none") return false;
 			for (const name of ["transform", "translate", "rotate", "scale", "perspective", "filter", "backdrop-filter"]) {
 				const value = styleValue(style, name).trim();
 				if (value !== "" && value !== "none") return true;
@@ -1138,7 +1152,9 @@ window.__ModuleLoader__.load({
 				const getStyle = globalThis.getComputedStyle;
 				if (typeof getStyle !== "function") return null;
 				let node = element?.parentElement ?? null;
-				for (let depth = 0; node !== null && node !== undefined && depth < 12; depth += 1, node = node.parentElement ?? null) {
+				// 0.3.0 的插槽每一層都有 `display: contents` 的 anchor，深度比舊版多；
+				// 上限太短會讓最近的參照框找不到，座標被當成視窗座標而整條跑位。
+				for (let depth = 0; node !== null && node !== undefined && depth < 24; depth += 1, node = node.parentElement ?? null) {
 					const style = getStyle.call(globalThis, node);
 					if (!establishesFixedBlock(style)) continue;
 					const rect = node.getBoundingClientRect?.();
@@ -1159,20 +1175,22 @@ window.__ModuleLoader__.load({
 		 *
 		 * 舊版（≤ DSH 0.2.1）的 dock 就在 `scrollBody` 裡面，`closest` 找得到；
 		 * 0.2.2 起 dock 搬到 `composerSeat`（訊息區的**兄弟**），`closest` 一定是 null，
-		 * 提醒就會退回「輸入框上方」（畫面底部）。所以再把範圍往上放一層：
-		 * 從 dock 的祖先裡找第一個**含有** `scrollBody`、但自己不是它的節點。
-		 * @param {object} dock - `[data-composer-dock]` 那個節點
+		 * 0.3.0 又把它放回 `scrollBody` 裡面 —— 兩種都要能找。
+		 * 走頁面相對路徑的查詢以 `data-conversation-scroll`（0.3.0 的明示屬性）優先，
+		 * 退回 `scrollBody` 類名；再找不到就從祖先裡找第一個**含有**它、但自己不是它的節點。
+		 * @param {object} element - 提醒自己的節點（或它的 dock 祖先）
 		 * @returns {object|null} `getBoundingClientRect()` 的結果
 		 */
-		function messageAreaRect(dock) {
+		function messageAreaRect(element) {
+			const selector = '[data-conversation-scroll], [class*="scrollBody"]';
 			try {
-				const inner = dock?.closest?.('[class*="scrollBody"]');
+				const inner = element?.closest?.(selector);
 				if (inner !== null && inner !== undefined) return inner.getBoundingClientRect?.() ?? null;
-				let node = dock?.parentElement ?? null;
-				for (let depth = 0; node !== null && node !== undefined && depth < 8; depth += 1, node = node.parentElement ?? null) {
-					const found = node.querySelector?.('[class*="scrollBody"]');
+				let node = element?.parentElement ?? null;
+				for (let depth = 0; node !== null && node !== undefined && depth < 16; depth += 1, node = node.parentElement ?? null) {
+					const found = node.querySelector?.(selector);
 					if (found === null || found === undefined) continue;
-					if (found.contains?.(dock) === true) continue;
+					if (found.contains?.(element) === true) continue;
 					return found.getBoundingClientRect?.() ?? null;
 				}
 			} catch {
@@ -1335,13 +1353,13 @@ window.__ModuleLoader__.load({
 					try {
 						const element = bannerRef.current;
 						const dock = element?.closest?.("[data-composer-dock]") ?? element?.parentElement ?? null;
-						if (dock === null || dock === undefined) return;
-						// 三個量測都要：dock（對話欄寬度）、訊息區（最上面）、fixed 參照框（座標系）。
+						// 三個量測都要：訊息區（對話欄寬度與最上面；0.3.0 以它為準）、
+						// dock（只有量不到訊息區時才用它置中）、fixed 參照框（座標系）。
 						const block = fixedBlockRect(element);
 						const next =
 							handoffAnchor({
-								dock: dock.getBoundingClientRect?.() ?? null,
-								scroll: messageAreaRect(dock),
+								dock: dock?.getBoundingClientRect?.() ?? null,
+								scroll: messageAreaRect(element),
 								block,
 							}) ?? fallbackAnchor(block);
 						if (next !== null) {
@@ -1375,8 +1393,8 @@ window.__ModuleLoader__.load({
 				{
 					"data-handoff-guard": verdict.level,
 					// 插槽在輸入框上方（畫面底部）；提醒要出現在**眼睛會看到的地方**，所以用 fixed 壓在頂部。
-					// 位置：**對話欄的正中央、訊息區最上面**（座標是量 `[data-composer-dock]` 與
-					// `[class*="scrollBody"]` 算出來的；量不到才退回視窗置中）。
+					// 位置：**對話欄的正中央、訊息區最上面**（座標是量訊息區
+					// `[data-conversation-scroll]`／`scrollBody` 與 fixed 參照框算出來的；量不到才退回後備位置）。
 					// 用 `fixed` 是刻意的：它要浮在訊息上面、不佔用對話的高度。
 					ref: bannerRef,
 					style: {

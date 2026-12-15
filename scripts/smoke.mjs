@@ -194,6 +194,8 @@ let payloadForFetch = DEMO_PAYLOAD;
 
 const sandbox = {
 	localStorage: fakeLocalStorage,
+	// DSH 0.3.0 的 desktop 會給這個（host 的另一個 origin）；端點仍要落在頁面自己的 origin。
+	__DSH_TRANSPORT__: { streamBaseUrl: "http://127.0.0.1:65480" },
 	// 交接提醒會把指示放進剪貼簿；測試要驗「真的寫了什麼」。
 	navigator: { clipboard: { writeText: async (text) => { clipboardWrites.push(text); } } },
 	URL,
@@ -1442,6 +1444,13 @@ function containerCount(foot) {
 	check(anchored?.left === 680 && anchored?.top === 88 && anchored?.width === 800, "座標＝對話欄中心、訊息區頂端＋8px", JSON.stringify(anchored));
 	const narrow = handoffAnchor({ dock: { left: 300, width: 120, top: 600 }, scroll: { top: 40 } });
 	check(narrow?.width === 240, "太窄時寬度至少 240px（不會擠成一團）", String(narrow?.width));
+	const columnCentered = handoffAnchor({
+		dock: { left: 700, width: 200, top: 900 },
+		scroll: { left: 320, top: 80, width: 900 },
+	});
+	check(columnCentered?.left === 770 && columnCentered?.top === 88, "DSH 0.3.0：用訊息區（整個對話欄）置中，不是下方統計列", JSON.stringify(columnCentered));
+	const scrollOnly = handoffAnchor({ dock: null, scroll: { left: 320, top: 80, width: 900 } });
+	check(scrollOnly?.left === 770 && scrollOnly?.width === 900, "沒有 dock 時仍能用訊息區定位", JSON.stringify(scrollOnly));
 	check(handoffAnchor({ dock: null }) === null && handoffAnchor({}) === null, "量不到就回 null（元件用後備位置）");
 	check(handoffAnchor({ dock: { left: 0, width: 0, top: 10 } }) === null, "寬度 0 也算量不到");
 
@@ -1456,6 +1465,10 @@ function containerCount(foot) {
 	check(establishesFixedBlock({ contain: "paint" }) === true, "contain: paint 也算");
 	check(establishesFixedBlock({ "container-type": "inline-size" }) === true, "container-type 也算");
 	check(establishesFixedBlock({}) === false && establishesFixedBlock(null) === false, "普通元素（或沒有樣式）不算");
+	check(
+		establishesFixedBlock({ display: "contents", "backdrop-filter": "blur(10px)" }) === false,
+		"display:contents 的插槽 anchor 不算（DSH 0.3.0 的 slot item 會帶 backdrop-filter，但沒有 box）",
+	);
 
 	// 有參照框時：座標要換算成「相對於參照框」，否則就會被 compose 的位置帶偏。
 	const inBlock = handoffAnchor({
@@ -1960,6 +1973,11 @@ function containerCount(foot) {
 
 // endpoint 規則
 console.log(`endpoint（無 transport）=${sandbox.captured.exports.resolveEndpoint()}`);
+check(
+	sandbox.captured.exports.resolveEndpoint() === "http://127.0.0.1:19387/local/session-chains",
+	"端點用頁面自己的 origin（desktop 的 dsh-app 轉送才帶得上登入 cookie，不直接打 streamBaseUrl）",
+	sandbox.captured.exports.resolveEndpoint(),
+);
 
 console.log("");
 // ── 2026-10-18：HUD 併入同一個外掛（原 dsh-token-hud），顯示哪幾段由設定勾選 ──

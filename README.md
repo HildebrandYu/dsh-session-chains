@@ -95,14 +95,25 @@ node scripts/install.mjs --remove --apply   # 整包移除
    打開 ⚙ 的「到達門檻自動交接」，hard 會在這一輪結束後**自己**做完上面第 2 步。
 
 提醒浮在**對話欄正中央、訊息區最上面**（不是視窗正中央 —— 左邊有側欄）。這個位置是
-量出來的：`[data-composer-dock]` 給左右與寬度、`scrollBody` 給最上面，再換算成
-`position: fixed` 的參照框座標。
+量出來的：訊息區（`[data-conversation-scroll]`／`scrollBody`）給左右、寬度與最上面，再換算成
+`position: fixed` 的參照框座標。`[data-composer-dock]` 只當抓不到訊息區時的替代。
 
 > **2026-11-06 修（0.1.9）**：DSH 0.2.2 起，輸入框所在的 `.composerSeat` 為了毛玻璃加了
 > `will-change: transform` —— 而 `will-change` 會讓它**變成 fixed 子孫的包含區塊**。
 > 提醒明明照「視窗座標」算，卻被當成「composer 座標」解讀，於是掉到右下角。現在會往上找
 > 最近的參照框（`transform`／`filter`／`contain`／`container-type`／`will-change` 任一），
 > 把座標換算進去；量不到 dock 時的後備位置也一樣換算，不再假設「原點在左上角」。
+
+> **2026-12-15 修（相容 DSH 0.3.0）**：
+> 1. **側邊欄的鏈清單顯示不出來**：0.3.0 的 desktop 頁面 origin 是 `dsh-app://app`，
+>    `__DSH_TRANSPORT__.streamBaseUrl` 則是 host 的另一個 origin（`http://127.0.0.1:…`）。
+>    直接打後者不經過 `dsh-app://app` 的協定轉送、帶不上登入 cookie，而 0.3.0 的路由預設要驗證，
+>    所以所有 `/local/session-chains.*` 都 401。現在端點一律以 `document.baseURI` 解析
+>    （web 是同源、desktop 走協定轉送補 cookie）。
+> 2. **交接提醒跑到畫面右下角**：0.3.0 的插槽每一層都是 `display: contents` 的 anchor，
+>    其中 `data-slot-item` 的 computed style 帶 `backdrop-filter: blur(10px)`；它沒有 box
+>    （`getBoundingClientRect()` 全是 0），卻被當成 fixed 的包含區塊，座標原點變成 0,0。
+>    現在 `display: contents|none` 不算參照框，置中也改用訊息區的長方形。
 
 ## 自動編號與還原（2026-11-07）
 
